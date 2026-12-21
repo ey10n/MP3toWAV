@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MP3からWAVへ変換</title>
+<meta name="claude:search" content="MP3ファイルをWAVファイルに変換するブラウザ完結のツール。複数のMP3を選ぶと、サンプルレートとビット深度を選んでWAVに書き出し、ZIPでまとめて保存できる。iPhoneでも動く音声コンバーター、オーディオ変換、MP3 to WAV converter。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ea,#15121c);--ink:light-dark(#17131f,#f1edf6);--band:light-dark(#2a1f3d,#0c0a11);--bandink:#f4effa;--acc:#ff5a36;--mut:light-dark(#5c5468,#a9a0b6);--card:light-dark(#ffffff,#211c2b);--line:light-dark(#ddd6e6,#352d42);--wave:light-dark(#2a1f3d,#d9cdea)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP","Hiragino Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:900px;margin:0 auto}
+header{background:var(--band);color:var(--bandink)}
+h1{font:800 clamp(32px,6vw,52px)/1.05 Archivo,"Noto Sans JP",sans-serif;margin:0 0 10px;letter-spacing:-.01em}
+h1 b{color:var(--acc);font-weight:800}
+header p{margin:0;max-width:60ch;color:#d6cce4}
+.drop{display:block;margin-top:24px;border:2px dashed #6d5a8c;border-radius:14px;padding:28px 20px;text-align:center;cursor:pointer;background:#ffffff08}
+.drop:hover,.drop.on{border-color:var(--acc);background:#ff5a3614}
+.drop strong{display:block;font:800 22px/1.2 Archivo,"Noto Sans JP",sans-serif}
+.drop span{color:#bfb3d1;font-size:14px}
+#pick{position:absolute;width:1px;height:1px;opacity:0}
+.drop:has(#pick:focus-visible){outline:3px solid var(--acc);outline-offset:3px}
+.opts{display:flex;flex-wrap:wrap;gap:12px 20px;margin-top:18px;align-items:end}
+label.o{display:grid;gap:4px;font-size:14px;color:#d6cce4}
+select{font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid #6d5a8c;background:#1d1529;color:#f4effa}
+select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.bar h2{font:800 24px/1.1 Archivo,"Noto Sans JP",sans-serif;margin:0}
+button{font:700 16px/1 "Noto Sans JP",system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:0;cursor:pointer;background:var(--acc);color:#fff}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:default}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center}
+li .n{font-weight:700;overflow-wrap:anywhere}
+li .m{font-size:13px;color:var(--mut)}
+li canvas{grid-column:1/-1;width:100%;height:44px;display:block}
+li .s{font-size:14px;font-weight:700;color:var(--mut);white-space:nowrap}
+li .s.ok{color:#1f9d55}li .s.err{color:#d93025}
+li a{color:var(--acc);font-weight:700;font-size:14px;white-space:nowrap}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:28px;text-align:center;color:var(--mut)}
+.msg{min-height:1.5em;margin:12px 0 0;font-size:14px;color:var(--mut)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px 28px;border-top:1px solid var(--line)}
+.notes h3{font:800 17px/1.3 Archivo,"Noto Sans JP",sans-serif;margin:0 0 4px}
+.notes p{margin:0;font-size:15px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <h1>MP3 → <b>WAV</b></h1>
+  <p>Bandcamp用に、iPhoneの中のMP3をまとめてWAVに変換します。変換はすべてこの端末の中で行われ、音声はどこにも送信されません。</p>
+  <label class="drop" id="drop" for="pick">
+   <strong>MP3ファイルを選ぶ</strong>
+   <span>タップして「ファイル」から複数選択 · ドラッグ＆ドロップも可</span>
+   <input type="file" id="pick" accept=".mp3,audio/mpeg,audio/mp3" multiple>
+  </label>
+  <div class="opts">
+   <label class="o">サンプルレート
+    <select id="rate">
+     <option value="44100" selected>44.1 kHz（推奨）</option>
+     <option value="48000">48 kHz</option>
+     <option value="0">元のまま</option>
+    </select>
+   </label>
+   <label class="o">ビット深度
+    <select id="bits">
+     <option value="16" selected>16 bit（推奨）</option>
+     <option value="24">24 bit</option>
+    </select>
+   </label>
+  </div>
+ </div>
+</header>
+
+<main class="band">
+ <div class="wrap">
+  <div class="bar">
+   <h2>変換したファイル</h2>
+   <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <button class="ghost" id="clear" disabled>クリア</button>
+    <button id="zip" disabled>ZIPでまとめて保存</button>
+   </div>
+  </div>
+  <ul id="list"><li class="empty" style="display:block">まだファイルがありません。上のボタンからMP3を選んでください。</li></ul>
+  <p class="msg" id="msg" aria-live="polite"></p>
+ </div>
+</main>
+
+<section class="band notes">
+ <div><h3>保存のしかた</h3><p>「ZIPでまとめて保存」を押し、iPhoneでは共有シートから「"ファイル"に保存」を選びます。ファイルアプリでZIPをタップすると、WAVのフォルダに展開されます。</p></div>
+ <div><h3>Bandcampの設定</h3><p>Bandcampは16 bit / 24 bit、44.1 kHz以上のWAVを受け付けます。迷ったら初期設定の 44.1 kHz・16 bit のままで大丈夫です。</p></div>
+ <div><h3>音質について</h3><p>MP3をWAVにしても音質は上がりません。元のWAVや高音質の音源が手元にあるなら、そちらをアップロードする方が良い結果になります。</p></div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const list=$('list'),msg=$('msg'),zipBtn=$('zip'),clearBtn=$('clear'),drop=$('drop');
+const items=[]; // {name, wav:Blob, el}
+let dl=null, busy=false, queue=[];
+
+const AC=window.AudioContext||window.webkitAudioContext;
+const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+let ctx=null;
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mb=b=>(b/1048576).toFixed(1)+' MB';
+const tm=s=>{s=Math.round(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+
+function decode(ab){
+ ctx=ctx||new AC();
+ return new Promise((res,rej)=>{const p=ctx.decodeAudioData(ab,res,rej);if(p&&p.catch)p.catch(rej)});
+}
+
+async function resample(buf,sr){
+ if(!sr||buf.sampleRate===sr)return buf;
+ const len=Math.ceil(buf.duration*sr);
+ const off=new OAC(buf.numberOfChannels,len,sr);
+ const src=off.createBufferSource();src.buffer=buf;src.connect(off.destination);src.start(0);
+ return new Promise((res,rej)=>{off.oncomplete=e=>res(e.renderedBuffer);const p=off.startRendering();if(p&&p.then)p.then(res,rej)});
+}
+
+function toWav(buf,bits){
+ const ch=buf.numberOfChannels,sr=buf.sampleRate,n=buf.length,bps=bits/8,ba=ch*bps,size=n*ba;
+ const ab=new ArrayBuffer(44+size),v=new DataView(ab);
+ const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+size,true);w(8,'WAVE');w(12,'fmt ');
+ v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);
+ v.setUint32(24,sr,true);v.setUint32(28,sr*ba,true);v.setUint16(32,ba,true);v.setUint16(34,bits,true);
+ w(36,'data');v.setUint32(40,size,true);
+ const data=[];for(let c=0;c<ch;c++)data.push(buf.getChannelData(c));
+ let o=44;
+ if(bits===16){
+  for(let i=0;i<n;i++)for(let c=0;c<ch;c++){let x=Math.max(-1,Math.min(1,data[c][i]));v.setInt16(o,x<0?x*32768:x*32767,true);o+=2}
+ }else{
+  for(let i=0;i<n;i++)for(let c=0;c<ch;c++){let x=Math.max(-1,Math.min(1,data[c][i]));let s=Math.round(x<0?x*8388608:x*8388607);if(s<0)s+=16777216;v.setUint8(o,s&255);v.setUint8(o+1,(s>>8)&255);v.setUint8(o+2,(s>>16)&255);o+=3}
+ }
+ return new Blob([ab],{type:'audio/wav'});
+}
+
+function drawWave(cv,buf){
+ const w=cv.clientWidth||300,h=44,dpr=window.devicePixelRatio||1;
+ cv.width=w*dpr;cv.height=h*dpr;
+ const g=cv.getContext('2d');g.scale(dpr,dpr);
+ g.fillStyle=getComputedStyle(cv).color;
+ const d=buf.getChannelData(0),step=Math.max(1,Math.floor(d.length/w));
+ for(let x=0;x<w;x++){let lo=1,hi=-1;const s=x*step;for(let i=0;i<step;i+=4){const y=d[s+i]||0;if(y<lo)lo=y;if(y>hi)hi=y}
+  const y1=(1-hi)*h/2,y2=(1-lo)*h/2;g.fillRect(x,y1,1,Math.max(1,y2-y1))}
+}
+
+function row(name){
+ if(!items.length&&list.querySelector('.empty'))list.innerHTML='';
+ const li=document.createElement('li');
+ li.innerHTML='<div><div class="n">'+esc(name)+'</div><div class="m">待機中</div></div><div class="s">待機中</div><canvas style="color:var(--wave)" hidden></canvas>';
+ list.appendChild(li);return li;
+}
+
+function sync(){
+ const ok=items.filter(i=>i.wav);
+ zipBtn.disabled=!ok.length||busy||(!dl&&!canLink);
+ clearBtn.disabled=!items.length||busy;
+}
+
+const canLink=!window.claude; // 単体で開いたときは通常のダウンロードリンクを使う
+
+async function convert(it){
+ const st=it.el.querySelector('.s'),meta=it.el.querySelector('.m');
+ st.textContent='変換中…';
+ try{
+  const ab=await it.file.arrayBuffer();
+  let buf=await decode(ab);
+  buf=await resample(buf,+$('rate').value);
+  const bits=+$('bits').value;
+  it.wav=toWav(buf,bits);
+  meta.textContent=tm(buf.duration)+' · '+(buf.sampleRate/1000)+' kHz · '+bits+' bit · '+(buf.numberOfChannels>1?'ステレオ':'モノラル')+' · '+mb(it.wav.size);
+  st.textContent='完了';st.className='s ok';
+  const cv=it.el.querySelector('canvas');cv.hidden=false;drawWave(cv,buf);
+  if(canLink){const a=document.createElement('a');a.href=URL.createObjectURL(it.wav);a.download=it.name;a.textContent='WAVを保存';st.replaceWith(a)}
+ }catch(e){
+  st.textContent='失敗';st.className='s err';meta.textContent='このファイルは読み込めませんでした（MP3か確認してください）';
+ }
+}
+
+async function run(){
+ if(busy)return;busy=true;sync();
+ while(queue.length){const it=queue.shift();msg.textContent='変換中: '+it.name;await convert(it)}
+ busy=false;
+ const n=items.filter(i=>i.wav).length;
+ msg.textContent=n?n+'件のWAVが準備できました。':'';
+ sync();
+}
+
+function add(files){
+ for(const f of files){
+  if(!/\.mp3$/i.test(f.name)&&!/audio\/(mpeg|mp3)/.test(f.type))continue;
+  let name=f.name.replace(/\.mp3$/i,'')+'.wav';
+  let k=2;while(items.some(i=>i.name===name))name=f.name.replace(/\.mp3$/i,'')+' ('+(k++)+').wav';
+  const it={file:f,name,wav:null};it.el=row(f.name);items.push(it);queue.push(it);
+ }
+ run();
+}
+
+$('pick').addEventListener('change',e=>{add([...e.target.files]);e.target.value=''});
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('on')});
+drop.addEventListener('dragleave',()=>drop.classList.remove('on'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('on');add([...e.dataTransfer.files])});
+
+clearBtn.addEventListener('click',()=>{items.length=0;queue.length=0;list.innerHTML='<li class="empty" style="display:block">まだファイルがありません。上のボタンからMP3を選んでください。</li>';msg.textContent='';sync()});
+
+/* ZIP（無圧縮）書き出し */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+async function makeZip(files){
+ const enc=new TextEncoder(),parts=[],cent=[];let off=0;
+ const d=new Date(),dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1)),dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate());
+ for(const f of files){
+  const nm=enc.encode(f.name),u=new Uint8Array(await f.blob.arrayBuffer()),crc=crc32(u),sz=u.length;
+  const h=new DataView(new ArrayBuffer(30));
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);
+  h.setUint16(10,dt,true);h.setUint16(12,dd,true);h.setUint32(14,crc,true);h.setUint32(18,sz,true);h.setUint32(22,sz,true);
+  h.setUint16(26,nm.length,true);h.setUint16(28,0,true);
+  parts.push(h,nm,f.blob);
+  const c=new DataView(new ArrayBuffer(46));
+  c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);
+  c.setUint16(12,dt,true);c.setUint16(14,dd,true);c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);
+  c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+  cent.push(c,nm);off+=30+nm.length+sz;
+ }
+ const cs=cent.reduce((a,p)=>a+(p.byteLength||p.length),0);
+ const e=new DataView(new ArrayBuffer(22));
+ e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cent,e],{type:'application/zip'});
+}
+
+zipBtn.addEventListener('click',async()=>{
+ const ok=items.filter(i=>i.wav);if(!ok.length)return;
+ zipBtn.disabled=true;msg.textContent='ZIPを作成中…';
+ try{
+  const blob=await makeZip(ok.map(i=>({name:i.name,blob:i.wav})));
+  const d=new Date(),fn='wav_'+d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'.zip';
+  if(dl){
+   await dl.save({filename:fn,data:blob});
+   msg.textContent='保存しました（'+mb(blob.size)+'）。ファイルアプリでZIPをタップすると展開できます。';
+  }else{
+   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;document.body.appendChild(a);a.click();a.remove();
+   msg.textContent='ZIPを保存しました（'+mb(blob.size)+'）。';
+  }
+ }catch(e){
+  const c=e&&e.code;
+  msg.textContent=c==='declined'?'保存をキャンセルしました。':c==='rate_limited'?'少し待ってからもう一度押してください。':c==='host_unavailable'?'このアプリでは保存できません。Safariなどのブラウザで開いてください。':'保存できませんでした（'+(c||e&&e.message||'不明なエラー')+'）。';
+ }
+ sync();
+});
+
+if(window.claude&&claude.use){
+ claude.use('downloads').then(d=>{dl=d;if(!d)msg.textContent='この表示では保存機能が使えません。claude.aiでページを開いてください。';sync()}).catch(()=>sync());
+}
+sync();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
